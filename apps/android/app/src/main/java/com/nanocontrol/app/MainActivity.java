@@ -4,6 +4,8 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.pm.ActivityInfo;
+import android.view.OrientationEventListener;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -84,6 +86,47 @@ public class MainActivity extends Activity {
     private WifiManager.MulticastLock multicastLock;
     private boolean showingControl = false;
 
+    // Giro propio a partir del sensor: funciona aunque el teléfono tenga bloqueada la rotación
+    private OrientationEventListener orientationListener;
+    private int currentOrientation = -1;
+
+    private Boolean naturalLandscapeCache = null;
+
+    @SuppressWarnings("deprecation")
+    private boolean naturalLandscape() {
+        if (naturalLandscapeCache == null) {
+            int rot = getWindowManager().getDefaultDisplay().getRotation();
+            boolean land = getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+            boolean rotated = rot == android.view.Surface.ROTATION_90 || rot == android.view.Surface.ROTATION_270;
+            naturalLandscapeCache = land != rotated;
+        }
+        return naturalLandscapeCache;
+    }
+
+    private void startOrientationSensor() {
+        if (orientationListener == null) {
+            orientationListener = new OrientationEventListener(this) {
+                @Override
+                public void onOrientationChanged(int deg) {
+                    if (deg == ORIENTATION_UNKNOWN) return; // teléfono plano sobre la mesa: no cambiar
+                    if (naturalLandscape()) deg = (deg + 270) % 360; // tablets cuya posición natural es horizontal
+                    int want;
+                    // Márgenes amplios (±30°) para que no salte al tocar con el teléfono algo inclinado
+                    if (deg >= 330 || deg <= 30) want = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;
+                    else if (deg >= 60 && deg <= 120) want = ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE;
+                    else if (deg >= 150 && deg <= 210) want = ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT;
+                    else if (deg >= 240 && deg <= 300) want = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE;
+                    else return; // zona intermedia: mantener la actual
+                    if (want != currentOrientation) {
+                        currentOrientation = want;
+                        setRequestedOrientation(want);
+                    }
+                }
+            };
+        }
+        if (orientationListener.canDetectOrientation()) orientationListener.enable();
+    }
+
     // ───────────────────────── Ciclo de vida ─────────────────────────
 
     @Override
@@ -110,6 +153,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        startOrientationSensor();
         startDiscovery();
         acquireWifiLock();
         if (showingControl) hideSystemBars();
@@ -119,6 +163,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        if (orientationListener != null) orientationListener.disable();
         stopDiscovery();
         releaseWifiLock();
         if (web != null) web.onPause();

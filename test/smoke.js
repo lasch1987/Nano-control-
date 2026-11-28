@@ -79,6 +79,7 @@ const has = (re) => sent.some((s) => re.test(s));
   await wait(150);
   check(has(/^0 b0 15 /), 'Knob 1 envía CC21');
 
+  check(await page.isVisible('.to-ms'), 'modo Logic: botón «Pasar a modo MainStage» en Controles');
   for (const [w, hgt, name] of [[1180, 820, 'ipad'], [844, 390, 'iphone-horizontal'], [390, 844, 'iphone-vertical']]) {
     await page.setViewportSize({ width: w, height: hgt });
     for (const p of ['mixer', 'play', 'controls', 'nav']) {

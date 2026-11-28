@@ -417,3 +417,43 @@ body.locked #btn-lock { background: var(--rec); border-color: var(--rec); }
 @media (orientation: portrait) and (max-width: 700px) {
   .ctl-strips { grid-template-columns: repeat(var(--n, 8), 84px); }
 }
+
+/* TAP y patch fijos en la barra superior (modo MainStage) */
+.live-top { display: flex; gap: 4px; height: 100%; align-items: stretch; flex: none; }
+.live-top button { min-width: 44px; font-size: 18px; }
+.live-top .tap-top { min-width: 74px; font-weight: 800; font-size: 16px; background: #2b2140; border-color: #6d4cc2; }
+.bpm-top { display: grid; place-items: center; min-width: 34px; font-variant-numeric: tabular-nums; font-weight: 700; color: var(--solo); font-size: 14px; }
+.ctl-bar .to-ms { border-color: var(--play); color: var(--play); }
+.rack-view-btn { display: none; }
+.rack-panel .cp-knobs { grid-template-columns: repeat(4, 1fr); }
+.rack-panel .cp-knobs .knob2 { width: 72px; height: 72px; }
+
+/* Pantallas bajas (móvil en horizontal): todo compacto para que los faders tengan recorrido */
+@media (max-height: 500px) {
+  #topbar { height: 40px; padding: 2px 6px; gap: 5px; }
+  .tabs button { padding: 0 8px; font-size: 12px; }
+  .live-now { font-size: 14px; }
+  .page { padding: 3px; gap: 3px; }
+  #page-controls { gap: 3px; }
+  .ctl-bar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .ctl-bar::-webkit-scrollbar { display: none; }
+  .ctl-bar > * { flex: none; }
+  .ctl-bar select, .ctl-bar button, .ctl-views button { height: 30px; font-size: 12px; padding: 0 8px; }
+  .ctl-bar .label { display: none; }
+  .ctl-strips.has-rack { padding-top: 0; }
+  .ctl-strips.has-rack::before { display: none; }
+  .ctl-strips .knob-box.rack { display: none; }
+  .rack-view-btn { display: inline-block; }
+  .ctl-strip { padding: 3px; gap: 3px; border-top-width: 2px; }
+  .ctl-strip button { height: 24px; font-size: 10px; padding: 0 2px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .ctl-strip .cc { font-size: 9px; line-height: 1.1; }
+  .ctl-strip .strip-name { font-size: 10px; }
+  :root { --cap: 30px; }
+  .ctl-strip .fader { min-height: 90px; }
+  .rack-panel .cp-knobs { grid-template-columns: repeat(8, 1fr); }
+  .rack-panel .cp-knobs .knob2 { width: 52px; height: 52px; }
+}
+@media (max-width: 700px) {
+  .live-top .tap-top { min-width: 60px; }
+}
+@media (max-height: 500px) { .ctl-bar select { max-width: 130px; } }

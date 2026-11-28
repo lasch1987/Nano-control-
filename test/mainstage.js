@@ -185,7 +185,7 @@ const has = (re) => sent.some((s) => re.test(s));
   await a.selectOption('#ctl-bar select', 'wk');
   await wait(200);
   check((await a.locator('.ctl-strip').count()) === 8, 'Worship Keys: 8 canales como en la plantilla');
-  check((await a.locator('.ctl-views button').count()) === 4, 'Worship Keys: vistas Mezcla / Live Arps / Latch Pads / Drum Loops');
+  check((await a.locator('.ctl-views button').count()) === 5, 'Worship Keys: vistas Mezcla / Live Arps / Latch Pads / Drum Loops');
   sent.length = 0;
   const wf = await a.locator('.ctl-strip').first().locator('.fader').boundingBox();
   await a.mouse.move(wf.x + wf.width / 2, wf.y + wf.height - 20);
@@ -223,6 +223,31 @@ const has = (re) => sent.some((s) => re.test(s));
   await b.click('.ctl-views button[data-view="drums"]');
   await wait(200);
   await b.screenshot({ path: path.join(process.env.SHOTS || '/tmp', 'wk-phone-drums.png') });
+
+  // Teléfono en horizontal (pantalla baja): los faders deben tener recorrido y el rack va a su vista
+  await b.setViewportSize({ width: 780, height: 350 });
+  await b.click('.ctl-views button[data-view="mix"]');
+  await wait(250);
+  const fh = (await b.locator('.ctl-strip').first().locator('.fader').boundingBox()).height;
+  check(fh >= 90, 'móvil horizontal: el fader tiene recorrido (' + Math.round(fh) + ' px)');
+  check(await b.isVisible('.rack-view-btn'), 'móvil horizontal: botón «Rack» visible');
+  await b.screenshot({ path: path.join(process.env.SHOTS || '/tmp', 'wk-phone-land-mix.png') });
+  await b.click('.rack-view-btn');
+  await wait(150);
+  sent.length = 0;
+  const rk = await b.locator('.rack-panel .knob2').first().boundingBox();
+  await b.mouse.move(rk.x + rk.width / 2, rk.y + rk.height / 2);
+  await b.mouse.down();
+  await b.mouse.move(rk.x + rk.width / 2, rk.y - 40, { steps: 4 });
+  await b.mouse.up();
+  await wait(150);
+  check(has(/^0 b1 14 /), 'vista Rack: Keys Verb envía CC20 canal 2');
+  await b.screenshot({ path: path.join(process.env.SHOTS || '/tmp', 'wk-phone-land-rack.png') });
+  // TAP fijo arriba, en cualquier pestaña
+  sent.length = 0;
+  await b.click('.tap-top');
+  await wait(150);
+  check(has(/^0 b0 6a 7f/), 'TAP fijo en la barra superior envía CC106');
 
   await a.click('#btn-settings', { force: true });
   check(errors.length === 0, 'sin errores JS ' + errors.join(' | '));

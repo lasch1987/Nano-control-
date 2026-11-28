@@ -1097,11 +1097,11 @@ function panicAll() {
 const genCtl = new Map(); // "ch:cc" -> objeto con setRemote(v)
 function genMsg(s, a, b) {
   const hi = s & 0xf0, ch = s & 0x0f;
-  if (hi === 0xb0) genCtl.get(ch + ':' + a)?.setRemote(b / 127);
+  if (hi === 0xb0) for (const o of genCtl.get(ch + ':' + a) || []) o.setRemote(b / 127);
 }
-function regCtl(cc, obj) {
-  // Siempre por el canal actual de controles
-  genCtl.set(cc, obj);
+function regCtl(key, obj) {
+  if (!genCtl.has(key)) genCtl.set(key, []);
+  genCtl.get(key).push(obj);
 }
 // Canal MIDI de los controles: el de la plantilla si lo define, si no el de Ajustes
 function ctlCh() { return ctlLayout && Number.isInteger(ctlLayout.ch) ? ctlLayout.ch : settings.ctlChannel; }
@@ -1349,6 +1349,20 @@ function buildControls() {
     showCtlView('mix');
   };
   bar.append(presetSel);
+  if (!MS) {
+    const toMs = h('button', 'btn to-ms', '🎹 Pasar a modo MainStage');
+    toMs.type = 'button';
+    toMs.title = 'Activa la pestaña En vivo (sets, patches, setlist) y el TAP fijo arriba';
+    toMs.addEventListener('click', () => {
+      settings.mode = 'mainstage';
+      saveSettings();
+      try { localStorage.setItem('nano.page', 'controls'); } catch (_) {}
+      const u = new URL(location.href);
+      u.searchParams.delete('modo');
+      location.replace(u.toString());
+    });
+    bar.append(toMs);
+  }
 
   const panels = Array.isArray(ctlLayout.panels) ? ctlLayout.panels : [];
   if (panels.length) {
@@ -1362,6 +1376,10 @@ function buildControls() {
       seg.append(b);
     };
     mk('mix', 'Mezcla');
+    if (ctlLayout.rackTitle) {
+      mk('rack', 'Rack', null);
+      seg.lastChild.classList.add('rack-view-btn');
+    }
     for (const p of panels) mk(p.id, p.title, p.color);
     bar.append(seg);
   }
@@ -1423,6 +1441,24 @@ function buildControls() {
 
   // Módulos (Live Arps, Latch Pads, Drum Loops…)
   page.querySelectorAll('.ctl-panel').forEach((e) => e.remove());
+  // Vista «Rack»: en pantallas bajas (móvil en horizontal) los knobs del rack salen de la mezcla
+  // para que los faders tengan recorrido; aquí se muestran grandes.
+  if (ctlLayout.rackTitle) {
+    const el = h('div', 'ctl-panel rack-panel');
+    el.dataset.view = 'rack';
+    const left = h('div', 'cp-left');
+    const head = h('div', 'cp-head');
+    head.append(h('div', 'cp-title', ctlLayout.rackTitle));
+    const kg = h('div', 'cp-knobs');
+    ctlLayout.strips.forEach((sp, i) => {
+      if (!sp.knob) return;
+      const kb = makeCtlKnob(sp.knob, 'r:' + i, 'rack', reg, sp.color);
+      kg.append(kb);
+    });
+    left.append(head, kg);
+    el.append(left);
+    page.append(el);
+  }
   panels.forEach((p, pi) => {
     const view = p.id;
     const el = h('div', 'ctl-panel');
@@ -1550,7 +1586,12 @@ const wizard = {
     this.i = clamp(i, 0, this.steps.length - 1);
     const st = this.steps[this.i];
     if (st.view) showCtlView(st.view);
-    const target = st.id && ctlRefs.get(st.id)?.el;
+    let target = st.id && ctlRefs.get(st.id)?.el;
+    const m = st.id && /^(\d+):knob$/.exec(st.id);
+    if (target && m && target.offsetParent === null && ctlRefs.get('r:' + m[1])) {
+      showCtlView('rack');
+      target = ctlRefs.get('r:' + m[1]).el;
+    }
     if (target) {
       target.classList.add('wiz-target');
       target.scrollIntoView({ block: 'nearest', inline: 'center' });
@@ -1748,7 +1789,7 @@ const live = {
     if (type === 1) {
       const bpm = ((d[2] << 7) | d[3]) / 10;
       this.lastClock = performance.now();
-      if (bpm > 0) $('#bpm').textContent = bpm.toFixed(bpm < 100 ? 1 : 0);
+      if (bpm > 0) $('#bpm').textContent = $('#bpm-top').textContent = bpm.toFixed(bpm < 100 ? 1 : 0);
       $('#clock-hint').textContent = 'Reloj MIDI de MainStage';
       this.flash(d[4] % 4);
     } else if (type === 3) {
@@ -1777,7 +1818,7 @@ const live = {
     this.taps.push(now);
     if (this.taps.length >= 2 && now - this.lastClock > 2000) {
       const iv = (this.taps[this.taps.length - 1] - this.taps[0]) / (this.taps.length - 1);
-      $('#bpm').textContent = Math.round(60000 / iv);
+      $('#bpm').textContent = $('#bpm-top').textContent = Math.round(60000 / iv);
       $('#clock-hint').textContent = 'Tap tempo';
     }
     this.flash((this.taps.length - 1) % 4);
@@ -1786,6 +1827,19 @@ const live = {
 
 function buildLive() {
   live.beatEls = Array.from(document.querySelectorAll('.tempo .beats span'));
+  // Barra superior (todas las pestañas): ◀ patch · TAP · patch ▶
+  const top = $('#live-top');
+  const prev = makeButton('◀', { cls: 'lockable', onPress: () => live.step(-1), title: 'Patch anterior' });
+  const next = makeButton('▶', { cls: 'lockable', onPress: () => live.step(+1), title: 'Patch siguiente' });
+  const tapTop = makeButton('TAP', {
+    cls: 'tap-top',
+    onPress: () => { midi.cc(settings.ctlChannel, 106, 127); live.tap(); },
+    onRelease: () => midi.cc(settings.ctlChannel, 106, 0),
+    title: 'Tap tempo (CC106)',
+  });
+  const bpmTop = h('span', 'bpm-top', '');
+  bpmTop.id = 'bpm-top';
+  top.append(prev, tapTop, bpmTop, next);
   $('#btn-prev').addEventListener('click', () => live.step(-1));
   $('#btn-next').addEventListener('click', () => live.step(+1));
 
