@@ -432,6 +432,18 @@ function lanAddresses() {
   return out;
 }
 
+// Mensaje claro si el puerto está ocupado (normalmente, otro Nano Control abierto)
+function onListenError(e) {
+  if (e && e.code === 'EADDRINUSE') {
+    console.error(`\n❌ El puerto ${PORT} ya está en uso: seguramente hay otra ventana de Nano Control abierta.`);
+    console.error('   Ciérrala (o pulsa Ctrl+C en ella) y vuelve a abrir «Iniciar Nano Control».');
+    console.error(`   También puedes usar otro puerto:  node bridge/server.js --port ${PORT + 1}\n`);
+  } else console.error('\n❌ No se pudo iniciar el servidor:', e && e.message);
+  process.exit(1);
+}
+server.on('error', onListenError);
+wss.on('error', () => {}); // el error ya lo explica onListenError
+
 server.listen(PORT, '0.0.0.0', () => {
   const addrs = lanAddresses();
   const pinQ = PIN ? `?pin=${encodeURIComponent(PIN)}` : '';
