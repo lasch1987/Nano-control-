@@ -126,14 +126,14 @@ const has = (re) => sent.some((s) => re.test(s));
   await wait(150);
   check(has(/^0 b0 02 /), 'fader 1 envía CC2 (Breath), como en tu concierto');
   // Editar un control
-  await a.click('#ctl-bar .btn');
+  await a.click('#ctl-bar .ctl-edit');
   await a.locator('.ctl-strip').first().locator('.knob2').click();
   await a.fill('#ctl-editor input[name=n]', 'Filtro');
   await a.fill('#ctl-editor input[name=cc]', '74');
   await a.click('#ctl-editor button[value=ok]');
   await wait(150);
   check((await a.locator('.ctl-strip').first().locator('.cc').first().textContent()).includes('CC74'), 'control editado: Filtro CC74');
-  await a.click('#ctl-bar .btn'); // salir de edición
+  await a.click('#ctl-bar .ctl-edit'); // salir de edición
   // Plantilla nanoKONTROL2: fader 1 = CC0, knob 1 = CC16, R1 = CC64
   await a.selectOption('#ctl-bar select', 'nk2');
   await wait(200);
@@ -152,13 +152,13 @@ const has = (re) => sent.some((s) => re.test(s));
   await wait(200);
   await a.locator('.ctl-strip').first().locator('.cc').first().waitFor();
   // volver a poner el knob editado para las comprobaciones siguientes
-  await a.click('#ctl-bar .btn');
+  await a.click('#ctl-bar .ctl-edit');
   await a.locator('.ctl-strip').first().locator('.knob2').click();
   await a.fill('#ctl-editor input[name=n]', 'Filtro');
   await a.fill('#ctl-editor input[name=cc]', '74');
   await a.click('#ctl-editor button[value=ok]');
   await wait(150);
-  await a.click('#ctl-bar .btn');
+  await a.click('#ctl-bar .ctl-edit');
   // Asistente de conexión
   await a.click('.wiz-open');
   check((await a.textContent('.wz-name')).includes('CC74'), 'asistente: paso 1 = Filtro CC74');
@@ -180,6 +180,49 @@ const has = (re) => sent.some((s) => re.test(s));
   await b.click('#tabs button[data-page="live"]');
   await wait(200);
   await b.screenshot({ path: path.join(process.env.SHOTS || '/tmp', 'ms-phone-live.png') });
+
+  // Plantilla «Worship Keys»: canal 2, módulos con su XY
+  await a.selectOption('#ctl-bar select', 'wk');
+  await wait(200);
+  check((await a.locator('.ctl-strip').count()) === 8, 'Worship Keys: 8 canales como en la plantilla');
+  check((await a.locator('.ctl-views button').count()) === 4, 'Worship Keys: vistas Mezcla / Live Arps / Latch Pads / Drum Loops');
+  sent.length = 0;
+  const wf = await a.locator('.ctl-strip').first().locator('.fader').boundingBox();
+  await a.mouse.move(wf.x + wf.width / 2, wf.y + wf.height - 20);
+  await a.mouse.down();
+  await a.mouse.move(wf.x + wf.width / 2, wf.y + 40, { steps: 5 });
+  await a.mouse.up();
+  await wait(150);
+  check(has(/^0 b1 46 /), 'Reverse Ambience envía CC70 por el canal 2');
+  await a.screenshot({ path: path.join(process.env.SHOTS || '/tmp', 'wk-mix.png') });
+  await a.click('.ctl-views button:has-text("Latch Pads")');
+  await wait(150);
+  sent.length = 0;
+  await a.click('.ctl-panel:not([hidden]) .key:has-text("F#")');
+  const lxy = await a.locator('.ctl-panel:not([hidden]) .xy').boundingBox();
+  await a.mouse.click(lxy.x + lxy.width * 0.8, lxy.y + lxy.height * 0.2);
+  await wait(200);
+  check(has(/^0 b1 56 7f/), 'Latch Pads: botón F# = CC86 canal 2');
+  check(has(/^0 b1 1e /) && has(/^0 b1 1f /), 'Latch Pads: XY envía Shimmer CC30 y Filter CC31');
+  await a.screenshot({ path: path.join(process.env.SHOTS || '/tmp', 'wk-latch.png') });
+  await a.click('.ctl-views button:has-text("Live Arps")');
+  await a.screenshot({ path: path.join(process.env.SHOTS || '/tmp', 'wk-arps.png') });
+  // Asistente recorre también los módulos y cambia de vista solo
+  await a.click('.wiz-open');
+  const total = parseInt((await a.textContent('.wz-step')).match(/de (\d+)/)[1], 10);
+  check(total >= 60, 'asistente Worship Keys: ' + total + ' pasos (mezcla + módulos + acciones)');
+  for (let k = 0; k < 23; k++) await a.click('.wz-next');
+  check(await a.locator('.ctl-panel[data-view="arps"]').isVisible(), 'asistente cambia solo a la vista Live Arps');
+  sent.length = 0;
+  await a.click('.wz-send');
+  await wait(500);
+  check(sent.some((l) => /^0 b1 /.test(l)), 'asistente envía por el canal 2 de la plantilla');
+  await a.click('.wz-close');
+  await b.click('#tabs button[data-page="controls"]');
+  await b.selectOption('#ctl-bar select', 'wk');
+  await b.click('.ctl-views button:has-text("Drum Loops")');
+  await wait(200);
+  await b.screenshot({ path: path.join(process.env.SHOTS || '/tmp', 'wk-phone-drums.png') });
 
   await a.click('#btn-settings', { force: true });
   check(errors.length === 0, 'sin errores JS ' + errors.join(' | '));

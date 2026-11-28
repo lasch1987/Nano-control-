@@ -53,6 +53,18 @@ En ⚙︎ Ajustes → **Modo: MainStage** (o abre `http://IP:7777/?modo=mainstag
 
 > 📘 **¿Quieres montar un concierto profesional desde cero?** (buses de teclados, compresión, reverb/delay compartidos, pad entre patches, ajustes de baja latencia): sigue **[docs/mainstage-pro.md](docs/mainstage-pro.md)** y usa la plantilla del celular **«En vivo Pro (buses)»**.
 
+### Plantilla «Worship Keys (Standard)»
+Copia del diseño de *Worship Keys Standard Edition* en el celular, con los mismos nombres y colores. Usa el **canal MIDI 2** para no chocar con nada:
+
+| Vista | Controles (canal 2) |
+|---|---|
+| **Mezcla** | Knobs CC20–27 (Keys Verb, Synth Verb, Shimmer, Keys Delay, Synth Delay, Arps Filter, Latch Filter, Loop Filter) · Faders Reverse Amb. 70, Airy Pad 71, Big Sky Pad 72, Tranquility 73, Latch Pads 76, Master 77 · Botones Airy Pad 102–104, Big Sky 105–107, Arp/Loops/Panic 108–110 |
+| **Live Arps** | On 111 · Chord Mode 112 · Volume, Rate, Variation, Octaves, Reverb, Delay, Envelope CC52–58 · XY: Length 28 / Filter 29 |
+| **Latch Pads** | On 113 · Volume 59 · Width 60 · Tonos C…B CC80–91 · XY: Shimmer 30 / Filter 31 |
+| **Drum Loops** | On 114 · Volume 61, Reverb 62, Delay 63, HP 78, Kick 79, Snare 85, Hats 86, Cycle 87 · XY: Feel 14 / Filter 15 |
+
+Conéctala con **🔗 Conectar con MainStage**: el asistente recorre los 71 controles y cambia solo de vista. Los menús de la plantilla (Saw/Up/1/16, Pattern, Worship Start/Mid) se siguen eligiendo en MainStage.
+
 ### Configurar MainStage
 1. **Cambiar patches con la setlist:** en MainStage, selecciona cada patch y en el **Inspector de patch** activa *Program Change* con un número. En Nano Control: **Editar** → añade los temas con el mismo número (o pulsa *Numerar PC* y numera igual en MainStage). Si al tocar un tema MainStage salta al patch de al lado, cambia ⚙︎ → *Números de Program Change: empiezan en 1*.
 2. **Tempo en la pantalla:** en MainStage → **Ajustes → Sincronización → MIDI**, activa enviar **reloj MIDI** a `Nano Control`. Si tu versión no lo tiene, usa el botón TAP.

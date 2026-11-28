@@ -1103,7 +1103,9 @@ function regCtl(cc, obj) {
   // Siempre por el canal actual de controles
   genCtl.set(cc, obj);
 }
-function ctlKey(cc) { return settings.ctlChannel + ':' + cc; }
+// Canal MIDI de los controles: el de la plantilla si lo define, si no el de Ajustes
+function ctlCh() { return ctlLayout && Number.isInteger(ctlLayout.ch) ? ctlLayout.ch : settings.ctlChannel; }
+function ctlKey(cc) { return ctlCh() + ':' + cc; }
 
 function ccSender(cc) {
   let last = -1;
@@ -1111,7 +1113,7 @@ function ccSender(cc) {
     const q = Math.round(v * 127);
     if (q === last) return;
     last = q;
-    midi.cc(settings.ctlChannel, cc, q);
+    midi.cc(ctlCh(), cc, q);
   };
 }
 
@@ -1126,6 +1128,43 @@ const CTL_PRESETS = {
       b: { n: 'B', cc: 61 + i, t: 'mom' },
       fader: { n: 'Fader ' + (i + 1), cc: 41 + i },
     })),
+  },
+  wk: {
+    // «Worship Keys Standard Edition»: mismo orden y colores que su diseño. Canal MIDI 2 propio.
+    title: 'Worship Keys (Standard)',
+    ch: 1,
+    xy: null,
+    strips: [
+      { color: '#2de2e6', knob: { n: 'Keys Verb', cc: 20 }, fader: { n: 'Reverse Amb.', cc: 70 } },
+      { color: '#ff5a6e', knob: { n: 'Synth Verb', cc: 21 }, a: { n: 'Shimmer', cc: 102, t: 'toggle' }, b: { n: 'Air', cc: 103, t: 'toggle' }, c: { n: 'Tone', cc: 104, t: 'toggle' }, fader: { n: 'Airy Pad', cc: 71 } },
+      { color: '#ffe14d', knob: { n: 'Shimmer', cc: 22 }, a: { n: 'Shimmer', cc: 105, t: 'toggle' }, b: { n: 'Octave', cc: 106, t: 'toggle' }, c: { n: 'Slide', cc: 107, t: 'toggle' }, fader: { n: 'Big Sky Pad', cc: 72 } },
+      { color: '#4cff8a', knob: { n: 'Keys Delay', cc: 23 }, fader: { n: 'Tranquility', cc: 73 } },
+      { color: '#d36bff', knob: { n: 'Synth Delay', cc: 24 } },
+      { color: '#ff9a3d', knob: { n: 'Arps Filter', cc: 25 } },
+      { color: '#3d9bff', knob: { n: 'Latch Filter', cc: 26 }, fader: { n: 'Latch Pads', cc: 76 } },
+      { color: '#ffffff', knob: { n: 'Loop Filter', cc: 27 }, a: { n: 'Arp', cc: 108, t: 'toggle' }, b: { n: 'Loops', cc: 109, t: 'toggle' }, c: { n: 'Panic', cc: 110, t: 'mom' }, fader: { n: 'Master', cc: 77 } },
+    ],
+    panels: [
+      {
+        id: 'arps', title: 'Live Arps', color: '#ff6bd6',
+        buttons: [{ n: 'On / Off', cc: 111, t: 'toggle' }, { n: 'Chord Mode', cc: 112, t: 'toggle' }],
+        knobs: [['Volume', 52], ['Rate', 53], ['Variation', 54], ['Octaves', 55], ['Reverb', 56], ['Delay', 57], ['Envelope', 58]].map(([n, cc]) => ({ n, cc })),
+        xy: { x: { n: 'Length', cc: 28 }, y: { n: 'Filter', cc: 29 } },
+      },
+      {
+        id: 'latch', title: 'Latch Pads', color: '#3d9bff',
+        buttons: [{ n: 'On / Off', cc: 113, t: 'toggle' }],
+        knobs: [{ n: 'Volume', cc: 59 }, { n: 'Width', cc: 60 }],
+        keys: ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'].map((n, i) => ({ n, cc: 80 + i, t: 'mom' })),
+        xy: { x: { n: 'Shimmer', cc: 30 }, y: { n: 'Filter', cc: 31 } },
+      },
+      {
+        id: 'drums', title: 'Drum Loops', color: '#2bd9a0',
+        buttons: [{ n: 'On / Off', cc: 114, t: 'toggle' }],
+        knobs: [['Volume', 61], ['Reverb', 62], ['Delay', 63], ['HP', 78], ['Kick', 79], ['Snare', 85], ['Hats', 86], ['Cycle', 87]].map(([n, cc]) => ({ n, cc })),
+        xy: { x: { n: 'Feel', cc: 14 }, y: { n: 'Filter', cc: 15 } },
+      },
+    ],
   },
   nk2: {
     // Mapa de fábrica del Korg nanoKONTROL2 (modo CC, canal 1). Sunday Keys y muchas plantillas vienen
@@ -1191,90 +1230,32 @@ function saveCtlLayout() {
   try { localStorage.setItem('nano.ctlLayout', JSON.stringify(ctlLayout)); } catch (_) {}
 }
 
-function buildControls() {
-  ctlLayout = loadCtlLayout();
+// Registro de los controles dibujados: id (data-ctl) → { d: descriptor {n, cc, t}, kind, view, el }
+const ctlRefs = new Map();
+let ctlView = 'mix';
+
+function showCtlView(v) {
+  ctlView = v;
   const page = $('#page-controls');
+  page.querySelector('.ctl-body').hidden = v !== 'mix';
+  for (const el of page.querySelectorAll('.ctl-panel')) el.hidden = el.dataset.view !== v;
+  for (const b of page.querySelectorAll('.ctl-views button')) b.classList.toggle('latched', b.dataset.view === v);
+  try { localStorage.setItem('nano.ctlView', v); } catch (_) {}
+}
 
-  // Barra: plantilla + modo edición
-  const bar = $('#ctl-bar');
-  bar.innerHTML = '';
-  const presetSel = h('select');
-  presetSel.title = 'Plantilla';
-  presetSel.append(new Option('Plantilla…', ''));
-  for (const [k, p] of Object.entries(CTL_PRESETS)) presetSel.append(new Option(p.title, k));
-  presetSel.onchange = () => {
-    const k = presetSel.value;
-    presetSel.value = '';
-    if (!k) return;
-    ctlLayout = JSON.parse(JSON.stringify(CTL_PRESETS[k]));
-    saveCtlLayout();
-    buildControls();
-  };
-  const edit = h('button', 'btn', '✎ Editar');
-  edit.type = 'button';
-  edit.addEventListener('click', () => {
-    const on = !page.classList.contains('editing');
-    page.classList.toggle('editing', on);
-    edit.textContent = on ? '✓ Listo' : '✎ Editar';
-    edit.classList.toggle('latched', on);
-    hint.textContent = on ? 'Toca un control para cambiar su nombre o su número CC' : `Canal MIDI ${settings.ctlChannel + 1} · en MainStage usa «Learn» en modo Layout`;
-  });
-  const hint = h('span', 'label', `Canal MIDI ${settings.ctlChannel + 1} · en MainStage usa «Learn» en modo Layout`);
-  const wizBtn = h('button', 'btn wiz-open', '🔗 Conectar con MainStage');
-  wizBtn.type = 'button';
-  wizBtn.addEventListener('click', () => wizard.open());
-  bar.append(presetSel, edit, wizBtn, hint);
-  bar.classList.add('lockable');
-
-  // Tiras
-  const wrap = $('#ctl-strips');
-  wrap.innerHTML = '';
-  wrap.style.setProperty('--n', ctlLayout.strips.length);
-  const reg = [];
-  const send = (cc, v) => midi.cc(settings.ctlChannel, cc, v);
-  ctlLayout.strips.forEach((sp, i) => {
-    const st = h('div', 'ctl-strip');
-    const tag = (el, field) => { el.dataset.ctl = i + ':' + field; return el; };
-    if (sp.knob) {
-      const kEl = tag(h('div', 'knob2'), 'knob');
-      const knob = new Knob(kEl, { mode: 'abs', onChange: ccSender(sp.knob.cc) });
-      st.append(kEl, tag(h('div', 'cc', `${sp.knob.n}\nCC${sp.knob.cc}`), 'knob'));
-      reg.push([sp.knob.cc, knob]);
-    } else st.append(h('div', 'knob-gap'));
-    for (const f of ['a', 'b', 'c']) {
-      const d = sp[f];
-      if (!d) continue;
-      const btn = makeButton(d.n, {
-        latch: d.t === 'toggle',
-        onPress: () => send(d.cc, 127),
-        onRelease: () => send(d.cc, 0),
-        title: 'CC' + d.cc,
-      });
-      tag(btn, f);
-      st.append(btn);
-      reg.push([d.cc, { setRemote: (v) => d.t === 'toggle' && btn.classList.toggle('latched', v > 0.5) }]);
-    }
-    if (sp.fader) {
-      const fader = new Fader({ onChange: ccSender(sp.fader.cc), color: sp.fader.cc === 7 ? '#ff9a1a' : '#19c3ff' });
-      tag(fader.el, 'fader');
-      st.append(fader.el, tag(h('div', 'cc', `${sp.fader.n}\nCC${sp.fader.cc}`), 'fader'));
-      reg.push([sp.fader.cc, fader]);
-    } else st.append(h('div', 'fader-gap'));
-    wrap.append(st);
-  });
-
-  // Pad XY
-  const [xcc, ycc] = ctlLayout.xy || [12, 13];
-  const xw = $('#xy-wrap');
-  xw.innerHTML = '';
+/** Pad XY genérico: devuelve el elemento. Registra sus dos ejes. */
+function makeXY(x, y, color, reg, idBase, view) {
+  const wrap = h('div', 'xy-box');
   const xy = h('div', 'xy');
+  if (color) xy.style.setProperty('--accent', color);
   xy.append(h('div', 'hx'), h('div', 'hy'), h('div', 'dot'));
-  const sx = ccSender(xcc), sy = ccSender(ycc);
-  let pid = null, r = null;
-  const setXY = (x, y, emit) => {
-    xy.style.setProperty('--x', x);
-    xy.style.setProperty('--y', y);
-    if (emit) { sx(x); sy(y); }
+  const sx = ccSender(x.cc), sy = ccSender(y.cc);
+  let pid = null, r = null, cx = 0.5, cy = 0.5;
+  const setXY = (nx, ny, emit) => {
+    cx = nx; cy = ny;
+    xy.style.setProperty('--x', nx);
+    xy.style.setProperty('--y', ny);
+    if (emit) { sx(nx); sy(ny); }
   };
   setXY(0.5, 0.5, false);
   const fromEv = (e) => setXY(clamp((e.clientX - r.left) / r.width, 0, 1), clamp(1 - (e.clientY - r.top) / r.height, 0, 1), true);
@@ -1290,10 +1271,178 @@ function buildControls() {
   const up = (e) => { if (e.pointerId === pid) pid = null; };
   xy.addEventListener('pointerup', up);
   xy.addEventListener('pointercancel', up);
-  xw.append(h('div', 'label', `Pad XY · X = CC${xcc} · Y = CC${ycc}`), xy);
+  const objX = { get v() { return cx; }, setRemote: (v) => pid === null && setXY(v, cy, false) };
+  const objY = { get v() { return cy; }, setRemote: (v) => pid === null && setXY(cx, v, false) };
+  reg.push([x.cc, objX], [y.cc, objY]);
+  const lx = h('div', 'label', `↔ ${x.n} CC${x.cc} · ↕ ${y.n} CC${y.cc}`);
+  lx.dataset.ctl = idBase + ':x';
+  ctlRefs.set(idBase + ':x', { d: x, kind: 'knob', view, el: xy, obj: objX, axis: 'X' });
+  ctlRefs.set(idBase + ':y', { d: y, kind: 'knob', view, el: xy, obj: objY, axis: 'Y' });
+  const ly = h('div', 'label xy-edit-y', `Editar eje ↕ ${y.n}`);
+  ly.dataset.ctl = idBase + ':y';
+  wrap.append(lx, xy, ly);
+  return wrap;
+}
+
+function makeCtlButton(d, id, view, reg, extraCls = '') {
+  const btn = makeButton(d.n, {
+    cls: extraCls,
+    latch: d.t === 'toggle',
+    onPress: () => midi.cc(ctlCh(), d.cc, 127),
+    onRelease: () => midi.cc(ctlCh(), d.cc, 0),
+    title: 'CC' + d.cc,
+  });
+  btn.dataset.ctl = id;
+  ctlRefs.set(id, { d, kind: 'btn', view, el: btn });
+  reg.push([d.cc, { setRemote: (v) => d.t === 'toggle' && btn.classList.toggle('latched', v > 0.5) }]);
+  return btn;
+}
+
+function makeCtlKnob(d, id, view, reg, color) {
+  const box = h('div', 'knob-box');
+  const kEl = h('div', 'knob2');
+  if (color) kEl.style.setProperty('--kc', color);
+  kEl.dataset.ctl = id;
+  const knob = new Knob(kEl, { mode: 'abs', onChange: ccSender(d.cc) });
+  const lbl = h('div', 'cc', `${d.n}\nCC${d.cc}`);
+  lbl.dataset.ctl = id;
+  if (color) lbl.style.color = color;
+  box.append(kEl, lbl);
+  ctlRefs.set(id, { d, kind: 'knob', view, el: kEl, obj: knob });
+  reg.push([d.cc, knob]);
+  return box;
+}
+
+function buildControls() {
+  ctlLayout = loadCtlLayout();
+  ctlRefs.clear();
+  const page = $('#page-controls');
+  const chTxt = () => `Canal MIDI ${ctlCh() + 1} · en MainStage usa «Aprender» en modo Diseño`;
+
+  // Barra: plantilla + vistas + edición + asistente
+  const bar = $('#ctl-bar');
+  bar.innerHTML = '';
+  const presetSel = h('select');
+  presetSel.title = 'Plantilla';
+  presetSel.append(new Option('Plantilla…', ''));
+  for (const [k, p] of Object.entries(CTL_PRESETS)) presetSel.append(new Option(p.title, k));
+  presetSel.onchange = () => {
+    const k = presetSel.value;
+    presetSel.value = '';
+    if (!k) return;
+    ctlLayout = JSON.parse(JSON.stringify(CTL_PRESETS[k]));
+    saveCtlLayout();
+    buildControls();
+    showCtlView('mix');
+  };
+  bar.append(presetSel);
+
+  const panels = Array.isArray(ctlLayout.panels) ? ctlLayout.panels : [];
+  if (panels.length) {
+    const seg = h('div', 'seg ctl-views');
+    const mk = (v, label, color) => {
+      const b = h('button', 'btn', label);
+      b.type = 'button';
+      b.dataset.view = v;
+      if (color) b.style.setProperty('--led', color);
+      b.addEventListener('click', () => showCtlView(v));
+      seg.append(b);
+    };
+    mk('mix', 'Mezcla');
+    for (const p of panels) mk(p.id, p.title, p.color);
+    bar.append(seg);
+  }
+
+  const edit = h('button', 'btn ctl-edit', '✎ Editar');
+  edit.type = 'button';
+  const hint = h('span', 'label', chTxt());
+  edit.addEventListener('click', () => {
+    const on = !page.classList.contains('editing');
+    page.classList.toggle('editing', on);
+    edit.textContent = on ? '✓ Listo' : '✎ Editar';
+    edit.classList.toggle('latched', on);
+    hint.textContent = on ? 'Toca un control para cambiar su nombre o su número CC' : chTxt();
+  });
+  if (page.classList.contains('editing')) { edit.textContent = '✓ Listo'; edit.classList.add('latched'); }
+  const wizBtn = h('button', 'btn wiz-open', '🔗 Conectar con MainStage');
+  wizBtn.type = 'button';
+  wizBtn.addEventListener('click', () => wizard.open());
+  bar.append(edit, wizBtn, hint);
+  bar.classList.add('lockable');
+
+  const reg = [];
+
+  // Tiras (vista «Mezcla»)
+  const wrap = $('#ctl-strips');
+  wrap.innerHTML = '';
+  wrap.style.setProperty('--n', ctlLayout.strips.length);
+  ctlLayout.strips.forEach((sp, i) => {
+    const st = h('div', 'ctl-strip');
+    if (sp.color) st.style.setProperty('--sc', sp.color);
+    if (sp.knob) st.append(makeCtlKnob(sp.knob, i + ':knob', 'mix', reg, sp.color));
+    else st.append(h('div', 'knob-gap'));
+    for (const f of ['a', 'b', 'c']) if (sp[f]) st.append(makeCtlButton(sp[f], i + ':' + f, 'mix', reg));
+    if (sp.fader) {
+      const fader = new Fader({ onChange: ccSender(sp.fader.cc), color: sp.color || (sp.fader.cc === 7 ? '#ff9a1a' : '#19c3ff') });
+      fader.el.dataset.ctl = i + ':fader';
+      const lbl = h('div', 'cc strip-name', `${sp.fader.n}\nCC${sp.fader.cc}`);
+      lbl.dataset.ctl = i + ':fader';
+      st.append(fader.el, lbl);
+      ctlRefs.set(i + ':fader', { d: sp.fader, kind: 'fader', view: 'mix', el: fader.el, obj: fader });
+      reg.push([sp.fader.cc, fader]);
+    } else st.append(h('div', 'fader-gap'));
+    wrap.append(st);
+  });
+
+  // Pad XY principal (si la plantilla lo tiene)
+  const xw = $('#xy-wrap');
+  xw.innerHTML = '';
+  xw.hidden = !ctlLayout.xy;
+  if (ctlLayout.xy) {
+    const [xcc, ycc] = ctlLayout.xy;
+    xw.append(makeXY({ n: 'X', cc: xcc }, { n: 'Y', cc: ycc }, null, reg, 'xy', 'mix'));
+  }
+
+  // Módulos (Live Arps, Latch Pads, Drum Loops…)
+  page.querySelectorAll('.ctl-panel').forEach((e) => e.remove());
+  panels.forEach((p, pi) => {
+    const view = p.id;
+    const el = h('div', 'ctl-panel');
+    el.dataset.view = view;
+    if (p.color) el.style.setProperty('--pc', p.color);
+    const left = h('div', 'cp-left');
+    const head = h('div', 'cp-head');
+    head.append(h('div', 'cp-title', p.title));
+    (p.buttons || []).forEach((d, k) => head.append(makeCtlButton(d, `p${pi}:b${k}`, view, reg)));
+    left.append(head);
+    if (p.knobs && p.knobs.length) {
+      const kg = h('div', 'cp-knobs');
+      p.knobs.forEach((d, k) => kg.append(makeCtlKnob(d, `p${pi}:k${k}`, view, reg, p.color)));
+      left.append(kg);
+    }
+    if (p.keys && p.keys.length) {
+      const keys = h('div', 'cp-keys');
+      p.keys.forEach((d, k) => {
+        const b = makeCtlButton(d, `p${pi}:n${k}`, view, reg, 'key');
+        // Selección de tono: se queda marcado el último elegido
+        b.addEventListener('pointerdown', () => {
+          if (page.classList.contains('editing')) return;
+          keys.querySelectorAll('.key').forEach((x) => x.classList.toggle('sel', x === b));
+        });
+        keys.append(b);
+      });
+      left.append(h('div', 'label', 'Tono del pad'), keys);
+    }
+    el.append(left);
+    if (p.xy) el.append(makeXY(p.xy.x, p.xy.y, p.color, reg, `p${pi}:xy`, view));
+    page.append(el);
+  });
 
   play.ctlReg = reg;
   rebindControls();
+  let v = 'mix';
+  try { v = localStorage.getItem('nano.ctlView') || 'mix'; } catch (_) {}
+  showCtlView(v === 'mix' || panels.some((p) => p.id === v) ? v : 'mix');
 
   // En modo edición, tocar un control abre su editor en lugar de enviar MIDI
   if (!page._editHooked) {
@@ -1304,8 +1453,7 @@ function buildControls() {
       if (!el) return;
       e.preventDefault();
       e.stopPropagation();
-      const [si, field] = el.dataset.ctl.split(':');
-      editControl(+si, field);
+      editControl(el.dataset.ctl);
     }, true);
   }
 }
@@ -1320,16 +1468,24 @@ const wizard = {
 
   build() {
     const steps = [];
-    const objFor = (cc) => (play.ctlReg || []).find(([c]) => c === cc)?.[1];
-    const add = (kind, d, sel, group) => steps.push({ kind, name: d.n, cc: d.cc, sel, group, obj: objFor(d.cc) });
-    const S = ctlLayout.strips;
-    S.forEach((sp, i) => sp.knob && add('knob', sp.knob, `[data-ctl="${i}:knob"]`, 'Knobs'));
-    S.forEach((sp, i) => ['a', 'b', 'c'].forEach((f) => sp[f] && add('btn', sp[f], `[data-ctl="${i}:${f}"]`, 'Botones')));
-    S.forEach((sp, i) => sp.fader && add('fader', sp.fader, `[data-ctl="${i}:fader"]`, 'Faders'));
+    const ch = ctlCh();
+    const ids = Array.from(ctlRefs.keys());
+    const push = (id, group) => {
+      const r = ctlRefs.get(id);
+      const name = r.axis ? `${r.d.n} (eje ${r.axis === 'X' ? '↔' : '↕'} del pad XY)` : r.d.n;
+      steps.push({ kind: r.kind, name, cc: r.d.cc, ch, id, view: r.view, group, obj: r.obj });
+    };
+    // Mezcla: knobs, botones, faders, XY
+    ids.filter((id) => /^\d+:knob$/.test(id)).forEach((id) => push(id, 'Knobs'));
+    ids.filter((id) => /^\d+:[abc]$/.test(id)).forEach((id) => push(id, 'Botones'));
+    ids.filter((id) => /^\d+:fader$/.test(id)).forEach((id) => push(id, 'Faders'));
+    ids.filter((id) => /^xy:/.test(id)).forEach((id) => push(id, 'Pad XY'));
+    // Módulos en orden
+    (ctlLayout.panels || []).forEach((p, pi) => ids.filter((id) => id.startsWith(`p${pi}:`)).forEach((id) => push(id, p.title)));
     if (MS) {
       [['TAP (Tap Tempo)', 106], ['Patch − (Previous Patch)', 102], ['Patch + (Next Patch)', 103], ['Set − (Previous Set)', 104],
         ['Set + (Next Set)', 105], ['Acción 1', 107], ['Acción 2', 108], ['Acción 3', 109], ['Acción 4', 110]]
-        .forEach(([n, cc]) => steps.push({ kind: 'btn', name: n, cc, sel: null, group: 'Acciones (pestaña En vivo)' }));
+        .forEach(([n, cc]) => steps.push({ kind: 'btn', name: n, cc, ch: settings.ctlChannel, id: null, group: 'Acciones (pestaña En vivo)' }));
     }
     return steps;
   },
@@ -1365,34 +1521,36 @@ const wizard = {
   },
 
   go(i) {
+    document.querySelectorAll('.wiz-target').forEach((e) => e.classList.remove('wiz-target'));
     if (i >= this.steps.length) {
       this.el.querySelector('.wz-step').textContent = '¡Listo!';
       this.el.querySelector('.wz-name').textContent = '✅ Todos los controles enviados';
       this.el.querySelector('.wz-help').innerHTML = 'En MainStage desactiva <b>Aprender</b>, vuelve a <b>Interpretación</b> y guarda el concierto (⌘S). Prueba moviendo los controles del celular.';
-      document.querySelectorAll('.wiz-target').forEach((e) => e.classList.remove('wiz-target'));
       this.i = this.steps.length;
       return;
     }
     this.i = clamp(i, 0, this.steps.length - 1);
     const st = this.steps[this.i];
-    document.querySelectorAll('.wiz-target').forEach((e) => e.classList.remove('wiz-target'));
-    const target = st.sel && document.querySelector(st.sel);
+    if (st.view) showCtlView(st.view);
+    const target = st.id && ctlRefs.get(st.id)?.el;
     if (target) {
       target.classList.add('wiz-target');
       target.scrollIntoView({ block: 'nearest', inline: 'center' });
     }
     const kindName = { knob: 'knob', fader: 'fader', btn: 'botón' }[st.kind];
+    const isAxis = /eje/.test(st.name);
     this.el.querySelector('.wz-step').textContent = `Paso ${this.i + 1} de ${this.steps.length} · ${st.group}`;
     this.el.querySelector('.wz-name').textContent = `${st.name} · CC${st.cc}`;
-    this.el.querySelector('.wz-help').innerHTML =
-      `En MainStage (modo <b>Diseño</b>, con <b>Aprender</b> activo) haz clic en el <b>${kindName}</b> que quieras para «${st.name}». Luego toca <b>↕ Mover</b>.`;
+    this.el.querySelector('.wz-help').innerHTML = isAxis
+      ? `En MainStage (modo <b>Diseño</b>) selecciona el <b>pad XY</b> de «${st.group}», activa <b>Aprender</b> para ese eje y toca <b>↕ Mover</b>.`
+      : `En MainStage (modo <b>Diseño</b>, con <b>Aprender</b> activo) haz clic en el <b>${kindName}</b> «${st.name}». Luego toca <b>↕ Mover</b>.`;
   },
 
   /** Envía un movimiento corto para que MainStage lo aprenda, y deja el control donde estaba. */
   send() {
     const st = this.steps[this.i];
     if (!st) return;
-    const ch = settings.ctlChannel;
+    const ch = st.ch;
     haptic();
     if (st.kind === 'btn') {
       midi.cc(ch, st.cc, 127);
@@ -1412,29 +1570,30 @@ const wizard = {
   },
 };
 
-function editControl(si, field) {
-  const d = ctlLayout.strips[si][field];
-  if (!d) return;
+function editControl(id) {
+  const ref = ctlRefs.get(id);
+  if (!ref) return;
+  const d = ref.d;
   const dlg = $('#ctl-editor');
   const f = dlg.querySelector('form');
   f.elements.n.value = d.n;
   f.elements.cc.value = d.cc;
-  const isBtn = field === 'a' || field === 'b' || field === 'c';
+  const isBtn = ref.kind === 'btn';
   f.elements.t.closest('label').hidden = !isBtn;
   f.elements.t.value = d.t || 'mom';
-  dlg.querySelector('h2').textContent = { knob: 'Knob', fader: 'Fader', a: 'Botón', b: 'Botón', c: 'Botón' }[field] + ' ' + (si + 1);
+  dlg.querySelector('h2').textContent = ref.axis ? `Pad XY · eje ${ref.axis}` : { knob: 'Knob', fader: 'Fader', btn: 'Botón' }[ref.kind];
   dlg.onclose = () => {
     if (dlg.returnValue !== 'ok') return;
     const cc = parseInt(f.elements.cc.value, 10);
     d.n = f.elements.n.value.trim().slice(0, 14) || d.n;
-    if (cc >= 0 && cc <= 127) d.cc = cc;
+    if (cc >= 0 && cc <= 127) {
+      d.cc = cc;
+      if (id === 'xy:x') ctlLayout.xy[0] = cc;
+      if (id === 'xy:y') ctlLayout.xy[1] = cc;
+    }
     if (isBtn) d.t = f.elements.t.value;
     saveCtlLayout();
     buildControls();
-    $('#page-controls').classList.add('editing');
-    const eb = $('#ctl-bar .btn');
-    eb.textContent = '✓ Listo';
-    eb.classList.add('latched');
   };
   dlg.showModal();
 }
@@ -1893,4 +2052,4 @@ mcu.tc.fill(45); // guiones hasta que Logic envíe la posición
 renderTc();
 net.connect();
 
-window.__nano = { settings, net, mcu, play, live, wizard }; // para depurar desde la consola
+window.__nano = { settings, net, mcu, play, live, wizard, showCtlView }; // para depurar desde la consola

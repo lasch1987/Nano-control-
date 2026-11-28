@@ -372,3 +372,39 @@ body.locked #btn-lock { background: var(--rec); border-color: var(--rec); }
   .wz-help { font-size: 12px; }
   .wz-row button { height: 40px; }
 }
+
+/* Módulos de controles (Live Arps, Latch Pads, Drum Loops…) */
+.ctl-body[hidden], .ctl-panel[hidden], .xy-wrap[hidden] { display: none !important; }
+.ctl-views button { height: 34px; }
+.ctl-views button.latched { background: var(--led, var(--accent)); border-color: var(--led, var(--accent)); color: #000; }
+.ctl-strip { border-top: 3px solid var(--sc, var(--line)); }
+.ctl-strip .strip-name { color: var(--sc, var(--dim)); font-weight: 700; font-size: 10px; }
+.knob-box { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.xy-box { display: flex; flex-direction: column; gap: 4px; flex: 1; min-height: 0; }
+.xy-box .xy { flex: 1; min-height: 140px; }
+.xy .dot { background: var(--accent); box-shadow: 0 0 18px var(--accent); }
+.xy-edit-y { display: none; }
+#page-controls.editing .xy-edit-y { display: block; }
+.ctl-panel { flex: 1; display: flex; gap: 10px; min-height: 0; background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--pc, var(--accent)); border-radius: 10px; padding: 10px; }
+.cp-left { flex: 1.3; display: flex; flex-direction: column; gap: 10px; min-width: 0; overflow-y: auto; }
+.ctl-panel .xy-box { flex: 1; }
+.cp-head { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.cp-head button { height: 40px; padding: 0 14px; --led: var(--pc); }
+.cp-title { font-size: 20px; font-weight: 800; color: var(--pc); margin-right: auto; }
+.cp-knobs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px 6px; }
+.cp-knobs .knob2 { width: 60px; height: 60px; }
+.cp-keys { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.cp-keys .key { height: 46px; font-size: 15px; font-weight: 700; }
+.cp-keys .key.sel { background: var(--pc); border-color: var(--pc); color: #000; box-shadow: 0 0 12px var(--pc); }
+@media (max-width: 700px) {
+  .ctl-panel { flex-direction: column; overflow-y: auto; }
+  .ctl-panel .xy-box { flex: none; height: 260px; }
+  .cp-left { overflow: visible; }
+  .cp-keys { grid-template-columns: repeat(4, 1fr); }
+}
+@media (max-height: 460px) {
+  .cp-knobs .knob2 { width: 44px; height: 44px; }
+  .cp-keys .key { height: 32px; }
+  .cp-title { font-size: 16px; }
+  .cp-head button { height: 32px; }
+}
