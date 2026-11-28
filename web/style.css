@@ -408,3 +408,12 @@ body.locked #btn-lock { background: var(--rec); border-color: var(--rec); }
   .cp-title { font-size: 16px; }
   .cp-head button { height: 32px; }
 }
+
+/* Rack de efectos separado visualmente de los canales */
+.ctl-strips.has-rack { position: relative; padding-top: 16px; }
+.ctl-strips.has-rack::before { content: attr(data-rack); position: absolute; top: 0; left: 4px; font-size: 10px; color: var(--dim); text-transform: uppercase; letter-spacing: .6px; }
+.knob-box.rack { background: #0c0f13; border-radius: 8px; padding: 4px 2px; margin: -2px -2px 6px; border-bottom: 1px solid var(--line); }
+.ctl-strip.inst .strip-name { font-size: 11px; }
+@media (orientation: portrait) and (max-width: 700px) {
+  .ctl-strips { grid-template-columns: repeat(var(--n, 8), 84px); }
+}

@@ -1130,37 +1130,48 @@ const CTL_PRESETS = {
     })),
   },
   wk: {
-    // «Worship Keys Standard Edition»: mismo orden y colores que su diseño. Canal MIDI 2 propio.
+    // «Worship Keys Standard Edition»:
+    //  · Rack de efectos (fila superior): reverb/delay de los canales Keys y Synth, Shimmer (espacio de los pads) y filtros.
+    //  · 6 canales de instrumento: fader + 3 controles propios. Sus nombres cambian con cada patch.
+    //  · Fader del Drone (pad sostenido) y fader Master.
+    //  · Módulos: Live Arps, Pads de notas (Latch) y Loops, cada uno con su XY.
+    // Todo por el canal MIDI 2.
     title: 'Worship Keys (Standard)',
     ch: 1,
     xy: null,
+    rackTitle: 'Rack de efectos',
     strips: [
-      { color: '#2de2e6', knob: { n: 'Keys Verb', cc: 20 }, fader: { n: 'Reverse Amb.', cc: 70 } },
-      { color: '#ff5a6e', knob: { n: 'Synth Verb', cc: 21 }, a: { n: 'Shimmer', cc: 102, t: 'toggle' }, b: { n: 'Air', cc: 103, t: 'toggle' }, c: { n: 'Tone', cc: 104, t: 'toggle' }, fader: { n: 'Airy Pad', cc: 71 } },
-      { color: '#ffe14d', knob: { n: 'Shimmer', cc: 22 }, a: { n: 'Shimmer', cc: 105, t: 'toggle' }, b: { n: 'Octave', cc: 106, t: 'toggle' }, c: { n: 'Slide', cc: 107, t: 'toggle' }, fader: { n: 'Big Sky Pad', cc: 72 } },
-      { color: '#4cff8a', knob: { n: 'Keys Delay', cc: 23 }, fader: { n: 'Tranquility', cc: 73 } },
-      { color: '#d36bff', knob: { n: 'Synth Delay', cc: 24 } },
-      { color: '#ff9a3d', knob: { n: 'Arps Filter', cc: 25 } },
-      { color: '#3d9bff', knob: { n: 'Latch Filter', cc: 26 }, fader: { n: 'Latch Pads', cc: 76 } },
-      { color: '#ffffff', knob: { n: 'Loop Filter', cc: 27 }, a: { n: 'Arp', cc: 108, t: 'toggle' }, b: { n: 'Loops', cc: 109, t: 'toggle' }, c: { n: 'Panic', cc: 110, t: 'mom' }, fader: { n: 'Master', cc: 77 } },
-    ],
+      ['Keys Verb', '#2de2e6'], ['Synth Verb', '#ff5a6e'], ['Shimmer Pads', '#ffe14d'], ['Keys Delay', '#4cff8a'],
+      ['Synth Delay', '#d36bff'], ['Arps Filter', '#ff9a3d'],
+    ].map(([fx, color], i) => ({
+      color,
+      knob: { n: fx, cc: 20 + i },
+      a: { n: 'Control 1', cc: 102 + i * 3, t: 'toggle' },
+      b: { n: 'Control 2', cc: 103 + i * 3, t: 'toggle' },
+      c: { n: 'Control 3', cc: 104 + i * 3, t: 'toggle' },
+      fader: { n: 'Canal ' + (i + 1), cc: 70 + i },
+      inst: i, // canal de instrumento: su nombre y sus 3 controles se sincronizan por patch
+    })).concat([
+      { color: '#3d9bff', knob: { n: 'Latch Filter', cc: 26 }, fader: { n: 'Drone Pad', cc: 76 } },
+      { color: '#ffffff', knob: { n: 'Loops Filter', cc: 27 }, a: { n: 'Arp', cc: 16, t: 'toggle' }, b: { n: 'Loops', cc: 17, t: 'toggle' }, c: { n: 'Panic', cc: 18, t: 'mom' }, fader: { n: 'Master', cc: 77 } },
+    ]),
     panels: [
       {
-        id: 'arps', title: 'Live Arps', color: '#ff6bd6',
-        buttons: [{ n: 'On / Off', cc: 111, t: 'toggle' }, { n: 'Chord Mode', cc: 112, t: 'toggle' }],
+        id: 'arps', title: 'Arpegios', color: '#ff6bd6',
+        buttons: [{ n: 'On / Off', cc: 44, t: 'toggle' }, { n: 'Chord Mode', cc: 45, t: 'toggle' }],
         knobs: [['Volume', 52], ['Rate', 53], ['Variation', 54], ['Octaves', 55], ['Reverb', 56], ['Delay', 57], ['Envelope', 58]].map(([n, cc]) => ({ n, cc })),
         xy: { x: { n: 'Length', cc: 28 }, y: { n: 'Filter', cc: 29 } },
       },
       {
-        id: 'latch', title: 'Latch Pads', color: '#3d9bff',
-        buttons: [{ n: 'On / Off', cc: 113, t: 'toggle' }],
+        id: 'latch', title: 'Pads de notas', color: '#3d9bff',
+        buttons: [{ n: 'On / Off', cc: 46, t: 'toggle' }],
         knobs: [{ n: 'Volume', cc: 59 }, { n: 'Width', cc: 60 }],
         keys: ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'].map((n, i) => ({ n, cc: 80 + i, t: 'mom' })),
         xy: { x: { n: 'Shimmer', cc: 30 }, y: { n: 'Filter', cc: 31 } },
       },
       {
-        id: 'drums', title: 'Drum Loops', color: '#2bd9a0',
-        buttons: [{ n: 'On / Off', cc: 114, t: 'toggle' }],
+        id: 'drums', title: 'Loops', color: '#2bd9a0',
+        buttons: [{ n: 'On / Off', cc: 47, t: 'toggle' }],
         knobs: [['Volume', 61], ['Reverb', 62], ['Delay', 63], ['HP', 78], ['Kick', 79], ['Snare', 85], ['Hats', 86], ['Cycle', 87]].map(([n, cc]) => ({ n, cc })),
         xy: { x: { n: 'Feel', cc: 14 }, y: { n: 'Filter', cc: 15 } },
       },
@@ -1221,6 +1232,8 @@ const CTL_PRESETS = {
 function loadCtlLayout() {
   try {
     const saved = JSON.parse(localStorage.getItem('nano.ctlLayout') || 'null');
+    // La plantilla Worship Keys cambió de estructura: si había una versión antigua guardada, usar la nueva
+    if (saved && saved.title === CTL_PRESETS.wk.title && !saved.rackTitle) return JSON.parse(JSON.stringify(CTL_PRESETS.wk));
     if (saved && Array.isArray(saved.strips)) return saved;
   } catch (_) {}
   return JSON.parse(JSON.stringify(CTL_PRESETS[MS ? 'two' : 'nano']));
@@ -1375,12 +1388,17 @@ function buildControls() {
   // Tiras (vista «Mezcla»)
   const wrap = $('#ctl-strips');
   wrap.innerHTML = '';
+  wrap.classList.toggle('has-rack', !!ctlLayout.rackTitle);
+  wrap.dataset.rack = ctlLayout.rackTitle || '';
   wrap.style.setProperty('--n', ctlLayout.strips.length);
   ctlLayout.strips.forEach((sp, i) => {
-    const st = h('div', 'ctl-strip');
+    const st = h('div', 'ctl-strip' + (Number.isInteger(sp.inst) ? ' inst' : ''));
     if (sp.color) st.style.setProperty('--sc', sp.color);
-    if (sp.knob) st.append(makeCtlKnob(sp.knob, i + ':knob', 'mix', reg, sp.color));
-    else st.append(h('div', 'knob-gap'));
+    if (sp.knob) {
+      const kb = makeCtlKnob(sp.knob, i + ':knob', 'mix', reg, sp.color);
+      if (ctlLayout.rackTitle) kb.classList.add('rack');
+      st.append(kb);
+    } else st.append(h('div', 'knob-gap'));
     for (const f of ['a', 'b', 'c']) if (sp[f]) st.append(makeCtlButton(sp[f], i + ':' + f, 'mix', reg));
     if (sp.fader) {
       const fader = new Fader({ onChange: ccSender(sp.fader.cc), color: sp.color || (sp.fader.cc === 7 ? '#ff9a1a' : '#19c3ff') });
@@ -1990,7 +2008,7 @@ function buildSettings() {
   $('#btn-fullscreen').addEventListener('click', () => {
     const d = document.documentElement;
     (d.requestFullscreen || d.webkitRequestFullscreen)?.call(d);
-    try { screen.orientation?.lock?.('landscape').catch(() => {}); } catch (_) {}
+    try { screen.orientation?.unlock?.(); } catch (_) {} // que siga girando con el dispositivo
   });
 }
 
