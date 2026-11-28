@@ -130,12 +130,22 @@ const net = {
     if (!ws || ws.readyState !== 1) return;
     const s = (this.seq = (this.seq + 1) & 0x7f);
     this.pings.set(s, performance.now());
-    ws.send(Uint8Array.of(C_PING, s));
+    ws.send(Uint8Array.of(C_PING, s, ...t28()));
   },
 };
-setInterval(() => net.ping(), 2000);
+setInterval(() => net.ping(), 500);
 
 let rttAvg = null;
+// Hora del teléfono en ms (28 bits en 4 bytes MIDI de 7 bits) para que el Mac corrija el desfase del Wi‑Fi
+function t28() {
+  const t = Math.round(performance.now()) & 0x0fffffff;
+  return [(t >> 21) & 0x7f, (t >> 14) & 0x7f, (t >> 7) & 0x7f, t & 0x7f];
+}
+/** TAP con marca de tiempo: el Mac lo reproduce con el mismo espaciado con que tocaste. */
+function sendTap(ch, cc) {
+  const ws = net.ws;
+  if (ws && ws.readyState === 1) ws.send(Uint8Array.of(0xf9, ch & 0x0f, cc & 0x7f, ...t28()));
+}
 function setStatus(st) {
   const el = $('#status');
   el.className = 'status ' + st;
@@ -1298,10 +1308,16 @@ function makeXY(x, y, color, reg, idBase, view) {
 }
 
 function makeCtlButton(d, id, view, reg, extraCls = '') {
+  // Cada toque es SIEMPRE una pulsación completa (127 al tocar, 0 al soltar): así lo aprendió MainStage,
+  // y es MainStage quien enciende/apaga. Antes los interruptores mandaban 127 y luego 0 en toques
+  // alternos, y MainStage ignoraba uno de cada dos (por eso costaba apagar Arps, Loops o Latch).
+  const isToggle = d.t === 'toggle';
   const btn = makeButton(d.n, {
     cls: extraCls,
-    latch: d.t === 'toggle',
-    onPress: () => midi.cc(ctlCh(), d.cc, 127),
+    onPress: () => {
+      midi.cc(ctlCh(), d.cc, 127);
+      if (isToggle) btn.classList.toggle('latched');
+    },
     onRelease: () => midi.cc(ctlCh(), d.cc, 0),
     title: 'CC' + d.cc,
   });
@@ -1833,8 +1849,7 @@ function buildLive() {
   const next = makeButton('▶', { cls: 'lockable', onPress: () => live.step(+1), title: 'Patch siguiente' });
   const tapTop = makeButton('TAP', {
     cls: 'tap-top',
-    onPress: () => { midi.cc(settings.ctlChannel, 106, 127); live.tap(); },
-    onRelease: () => midi.cc(settings.ctlChannel, 106, 0),
+    onPress: () => { sendTap(settings.ctlChannel, 106); live.tap(); },
     title: 'Tap tempo (CC106)',
   });
   const bpmTop = h('span', 'bpm-top', '');
@@ -1847,8 +1862,7 @@ function buildLive() {
   const acts = $('#live-actions');
   const tap = makeButton('TAP\nCC106', {
     cls: 'tap',
-    onPress: () => { midi.cc(settings.ctlChannel, 106, 127); live.tap(); },
-    onRelease: () => midi.cc(settings.ctlChannel, 106, 0),
+    onPress: () => { sendTap(settings.ctlChannel, 106); live.tap(); },
   });
   acts.append(tap);
   const defs = [

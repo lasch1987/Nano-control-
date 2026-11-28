@@ -6,7 +6,7 @@
   "type": "commonjs",
   "scripts": {
     "start": "node bridge/server.js",
-    "test": "node test/smoke.js && node test/mainstage.js"
+    "test": "node test/smoke.js && node test/mainstage.js && node test/tap.js"
   },
   "engines": {
     "node": ">=18"

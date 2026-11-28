@@ -39,7 +39,9 @@ const CTRL_PING = 0xff;
 const CTRL_SYNC = 0xfe;
 const CTRL_CLOCK = 0xfd; // [0xFD, tipo(1=pulso,2=stop,3=start), bpm*10 hi, lo, nº de pulso]
 const CTRL_SETLIST = 0xfc; // [0xFC] la setlist cambió: volver a pedirla
-const CTRL_SONG = 0xfb; // [0xFB, idx hi, idx lo] tema actual (sincroniza varios dispositivos)
+const CTRL_SONG = 0xfb;
+const CTRL_TAP = 0xf9; // [0xF9, canal, cc, t0..t3] TAP con la hora del teléfono (ms, 28 bits)
+const TAP_BUFFER_MS = 60; // retraso fijo: absorbe la variación del Wi‑Fi para conservar el espaciado // [0xFB, idx hi, idx lo] tema actual (sincroniza varios dispositivos)
 
 // ───────────────────────────── MIDI ─────────────────────────────
 function createMock() {
@@ -283,6 +285,30 @@ function sendSync(ws) {
   for (const b of msgs) ws.send(b);
 }
 
+// ── Corrección del desfase del Wi‑Fi para el TAP ──
+// Cada ping y cada TAP trae la hora del teléfono. La diferencia mínima reciente (hora Mac − hora teléfono)
+// corresponde al paquete que menos tardó: con ella sabemos cuándo ocurrió de verdad cada toque.
+const nowMs = () => Number(process.hrtime.bigint() / 1000000n);
+const readT28 = (d, i) => (d[i] << 21) | (d[i + 1] << 14) | (d[i + 2] << 7) | d[i + 3];
+function noteOffset(ws, tPhone) {
+  const now = nowMs();
+  const s = (ws.offs = (ws.offs || []).filter((o) => now - o.at < 15000));
+  s.push({ off: now - tPhone, at: now });
+  return Math.min(...s.map((o) => o.off));
+}
+function scheduleTap(ws, d) {
+  const ch = d[1] & 0x0f, cc = d[2] & 0x7f;
+  const tPhone = readT28(d, 3);
+  const minOff = noteOffset(ws, tPhone);
+  const delay = tPhone + minOff + TAP_BUFFER_MS - nowMs();
+  const fire = () => {
+    midiSend(PORT_GENERIC, [0xb0 | ch, cc, 127]);
+    setTimeout(() => midiSend(PORT_GENERIC, [0xb0 | ch, cc, 0]), 30);
+  };
+  if (delay <= 0 || delay > 400) fire();
+  else setTimeout(fire, delay);
+}
+
 wss.on('connection', (ws, req) => {
   ws._socket.setNoDelay(true); // sin algoritmo de Nagle: cada mensaje sale ya
   const url = new URL(req.url || '/', 'http://x');
@@ -295,6 +321,7 @@ wss.on('connection', (ws, req) => {
   console.log(`📱 Conectado: ${who}  (${wss.clients.size} cliente/s)`);
 
   ws.on('message', (data, isBinary) => {
+    if (isBinary && data.length === 7 && data[0] === CTRL_TAP) return scheduleTap(ws, data);
     if (isBinary && data.length === 3 && data[0] === CTRL_SONG) {
       // Un dispositivo cambió de tema: los demás lo siguen
       currentSong = (data[1] << 7) | data[2];
@@ -307,6 +334,7 @@ wss.on('connection', (ws, req) => {
     }
     const port = data[0];
     if (port === CTRL_PING) {
+      if (data.length >= 6) noteOffset(ws, readT28(data, 2));
       ws.send(data);
       return;
     }

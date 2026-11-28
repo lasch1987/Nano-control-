@@ -204,6 +204,15 @@ const has = (re) => sent.some((s) => re.test(s));
   await wait(200);
   check(has(/^0 b1 56 7f/), 'Latch Pads: botón F# = CC86 canal 2');
   check(has(/^0 b1 1e /) && has(/^0 b1 1f /), 'Latch Pads: XY envía Shimmer CC30 y Filter CC31');
+  // On/Off: cada toque es una pulsación completa (127 y 0), también al apagar
+  sent.length = 0;
+  await a.click('.ctl-panel:not([hidden]) .cp-head button');
+  await wait(100);
+  await a.click('.ctl-panel:not([hidden]) .cp-head button');
+  await wait(150);
+  const onMsgs = sent.filter((l) => /^0 b1 2e 7f/.test(l)).length;
+  const offMsgs = sent.filter((l) => /^0 b1 2e 00/.test(l)).length;
+  check(onMsgs === 2 && offMsgs === 2, `On/Off: 2 toques = 2 pulsaciones completas (127×${onMsgs}, 0×${offMsgs})`);
   await a.screenshot({ path: path.join(process.env.SHOTS || '/tmp', 'wk-latch.png') });
   await a.click('.ctl-views button:has-text("Arpegios")');
   await a.screenshot({ path: path.join(process.env.SHOTS || '/tmp', 'wk-arps.png') });
@@ -246,6 +255,7 @@ const has = (re) => sent.some((s) => re.test(s));
   // TAP fijo arriba, en cualquier pestaña
   sent.length = 0;
   await b.click('.tap-top');
+  await wait(150);
   await wait(150);
   check(has(/^0 b0 6a 7f/), 'TAP fijo en la barra superior envía CC106');
 
